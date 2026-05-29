@@ -1,0 +1,114 @@
+.demo-page { padding-bottom: 80px; }
+.back-link { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; font-size: 0.88rem; color: var(--color-text-secondary); margin: 28px 0; transition: color 0.2s; }
+.back-link:hover { color: var(--color-primary-hover); }
+
+.demo-hero { text-align: center; padding: 20px 0 40px; }
+.demo-hero h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; }
+
+.demo-content { display: flex; flex-direction: column; gap: 24px; max-width: 640px; margin: 0 auto; }
+
+.toy-card {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg); padding: 32px;
+}
+.game-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 4px; }
+.game-desc { font-size: 0.85rem; color: var(--color-text-muted); margin-bottom: 24px; }
+
+/* ── Fan ── */
+.fan-stand {
+  display: flex; flex-direction: column; align-items: center;
+  margin-bottom: 28px; position: relative;
+}
+.fan-base { width: 80px; height: 12px; background: #444; border-radius: 0 0 8px 8px; }
+.fan-pole { width: 6px; height: 50px; background: #555; }
+.fan-head {
+  width: 160px; height: 160px; position: relative;
+  display: flex; align-items: center; justify-content: center;
+}
+.fan-center {
+  width: 24px; height: 24px; border-radius: 50%;
+  background: #666; border: 3px solid #555; z-index: 2;
+}
+.fan-blade {
+  position: absolute; width: 55px; height: 70px;
+  border-radius: 50% 50% 40% 40%;
+  top: 10px; transform-origin: 50% 75px;
+  opacity: 0.85;
+}
+
+.fan-controls { display: flex; align-items: center; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.fan-btn {
+  padding: 8px 16px; border-radius: 8px; border: 1.5px solid var(--color-border);
+  background: transparent; color: var(--color-text); font-size: 0.85rem; font-weight: 600;
+  cursor: pointer; transition: all 0.2s;
+}
+.fan-btn:hover:not(:disabled) { border-color: var(--color-primary); }
+.fan-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.fan-btn.power { color: #fff; border: none; min-width: 50px; }
+.fan-speed { font-size: 0.85rem; font-weight: 700; color: var(--color-primary-hover); min-width: 70px; text-align: center; }
+
+/* ── Blinds ── */
+.blinds-frame {
+  background: #1a1a20; border-radius: 12px; overflow: hidden;
+  border: 2px solid #333;
+}
+
+.blinds-header {
+  height: 20px; background: #2a2a35;
+  border-bottom: 1px solid #444;
+}
+
+.blinds-area {
+  position: relative; height: 290px; overflow: hidden;
+}
+
+.blinds-scene { position: absolute; inset: 0; }
+.scene-sun {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: #ffb74d; position: absolute; top: 20px; right: 40px;
+  box-shadow: 0 0 30px rgba(255,183,77,0.5);
+}
+.scene-mountain {
+  position: absolute; bottom: 0;
+  background: #34d399; opacity: 0.15;
+}
+.scene-ground {
+  position: absolute; bottom: 0; left: 0; right: 0; height: 30px;
+  background: #22d3ee; opacity: 0.08;
+}
+
+.blind-slat {
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.blinds-handle { padding: 12px; cursor: ns-resize; display: flex; justify-content: center; }
+.handle-bar { width: 50px; height: 4px; background: #555; border-radius: 2px; }
+
+/* ── Light Bulb ── */
+.bulb-area {
+  height: 200px; display: flex; align-items: center; justify-content: center;
+  border-radius: 12px; margin-bottom: 24px;
+  transition: background 0.5s;
+}
+.bulb-svg { width: 100px; height: auto; transition: filter 0.5s; }
+
+.bulb-controls { display: flex; flex-direction: column; gap: 14px; }
+.bulb-row { display: flex; align-items: center; gap: 12px; font-size: 0.85rem; color: var(--color-text-secondary); }
+.bulb-row span:first-child { min-width: 32px; }
+.bulb-row span:last-child { min-width: 36px; text-align: right; color: var(--color-text); }
+.bulb-slider {
+  flex: 1; -webkit-appearance: none; height: 6px; border-radius: 3px;
+  background: var(--color-border); outline: none; cursor: pointer;
+}
+.bulb-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--color-primary); cursor: pointer; border: 2px solid #fff;
+}
+
+.temp-btns { display: flex; gap: 6px; }
+.temp-btn {
+  padding: 6px 14px; border-radius: 8px; border: 1.5px solid var(--color-border);
+  background: transparent; color: var(--color-text-secondary);
+  font-size: 0.8rem; cursor: pointer; transition: all 0.2s;
+}
+.temp-btn.active { border-color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); color: #fff; }
