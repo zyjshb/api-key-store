@@ -4,5 +4,7 @@ server/data.db
 server/data.db-*
 .DS_Store
 *.log
+logs/
+.env
 问题.png
 部署与维护指南.md
