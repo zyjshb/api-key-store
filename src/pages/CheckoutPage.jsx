@@ -1,11 +1,13 @@
-import { useState, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useOrders } from '../context/OrderContext'
+import { api } from '../api'
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
-import { CreditCard, Shield, CheckCircle2, Copy, ArrowRight, Lock } from 'lucide-react'
+import { Wallet, Shield, CheckCircle2, Copy, ArrowRight, Gift } from 'lucide-react'
 import './CheckoutPage.css'
 
 function ProcessingAnim() {
@@ -33,25 +35,7 @@ function SuccessAnim() {
       <circle cx="60" cy="60" r="52" fill="none" stroke="#34d399" strokeWidth="2" strokeDasharray="327" strokeDashoffset="327"><animate attributeName="stroke-dashoffset" from="327" to="0" dur="0.6s" fill="freeze" /></circle>
       <circle cx="60" cy="60" r="30" fill="#34d399" opacity="0.15"><animate attributeName="opacity" values="0.15;0.3;0.15" dur="2s" repeatCount="indefinite" /><animate attributeName="r" values="30;35;30" dur="2s" repeatCount="indefinite" /></circle>
       <path d="M42 60l12 12 24-26" stroke="#34d399" strokeWidth="3.5" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="70" strokeDashoffset="70"><animate attributeName="stroke-dashoffset" from="70" to="0" dur="0.4s" begin="0.5s" fill="freeze" /></path>
-      {[8,4,12,6,10].map((d, i) => { const a = (i / 5) * Math.PI * 2 - Math.PI / 2; return <circle key={i} cx={60 + Math.cos(a) * 42} cy={60 + Math.sin(a) * 42} r={d / 4} fill="#34d399" opacity="0"><animate attributeName="opacity" values="0;0.8;0" dur="1.5s" begin={`${0.8 + i * 0.15}s`} repeatCount="indefinite" /></circle> })}
     </svg>
-  )
-}
-
-function CardBrands() {
-  return (
-    <div className="card-brands">
-      {/* Visa */}
-      <svg viewBox="0 0 36 12" className="brand-icon">
-        <rect width="36" height="12" rx="1.5" fill="#1434cb"/>
-        <text x="18" y="9.5" textAnchor="middle" fill="white" fontSize="8" fontWeight="900" fontFamily="sans-serif">VISA</text>
-      </svg>
-      {/* Mastercard */}
-      <svg viewBox="0 0 22 14" className="brand-icon">
-        <circle cx="7" cy="7" r="5.5" fill="#eb001b"/>
-        <circle cx="15" cy="7" r="5.5" fill="#f79e1b" opacity="0.85"/>
-      </svg>
-    </div>
   )
 }
 
@@ -62,12 +46,16 @@ export default function CheckoutPage() {
   const [step, setStep] = useState('confirm')
   const [generatedKeys, setGeneratedKeys] = useState([])
   const [copiedKey, setCopiedKey] = useState(null)
-  const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242')
-  const [expiry, setExpiry] = useState('12/28')
-  const [cvc, setCvc] = useState('123')
+  const [balance, setBalance] = useState(null)
+  const [insufficient, setInsufficient] = useState(false)
+  const [redeemModal, setRedeemModal] = useState(false)
+  const [redeemCode, setRedeemCode] = useState('')
+  const [redeemMsg, setRedeemMsg] = useState('')
   const ref = useRef(null)
   const processingRef = useRef(null)
   const doneRef = useRef(null)
+
+  useEffect(() => { api.balance.get().then(d => setBalance(d.balance)).catch(() => {}) }, [])
 
   useGSAP(() => {
     if (step !== 'confirm') return
@@ -91,24 +79,30 @@ export default function CheckoutPage() {
   }, { scope: doneRef, dependencies: [step] })
 
   if (items.length === 0 && step === 'confirm') {
-    return (
-      <div className="page checkout-page">
-        <div className="container" style={{ textAlign: 'center', paddingTop: 120 }}>
-          <h2>购物车是空的</h2>
-          <Link to="/products" className="btn btn-primary mt-3">去选购</Link>
-        </div>
-      </div>
-    )
+    return <div className="page checkout-page"><div className="container" style={{ textAlign: 'center', paddingTop: 120 }}><h2>购物车是空的</h2><Link to="/products" className="btn btn-primary mt-3">去选购</Link></div></div>
   }
 
-  function handlePay() {
+  async function handlePay() {
+    if ((balance || 0) < total) { setInsufficient(true); return }
     setStep('processing')
-    setTimeout(() => {
-      const { keys } = createOrder(user.id, items, total)
-      setGeneratedKeys(keys)
+    try {
+      const data = await createOrder(user.id, items, total)
+      // deduct from balance
+      await api.balance.get().then(d => setBalance(d.balance)).catch(() => {})
+      setGeneratedKeys(data.keys || [])
       setStep('done')
       clearCart()
-    }, 1800)
+    } catch (e) { console.error(e); setStep('done') }
+  }
+
+  async function handleRedeem() {
+    try {
+      const d = await api.balance.redeem(redeemCode)
+      setBalance(d.balance); setRedeemCode('')
+      setRedeemMsg(`+$${d.amount.toFixed(2)}`)
+      setTimeout(() => setRedeemMsg(''), 3000)
+      setRedeemModal(false); setInsufficient(false)
+    } catch (e) { setRedeemMsg(e.message) }
   }
 
   return (
@@ -119,75 +113,39 @@ export default function CheckoutPage() {
 
         {step === 'confirm' && (
           <div className="checkout-grid">
-            {/* ── LEFT ── */}
             <div className="checkout-left">
-              {/* Order items */}
               <div className="card">
                 <h3 className="co-heading">订单商品</h3>
                 {items.map((item) => (
                   <div key={item.productId} className="co-item">
                     <div className="co-item-visual" style={{ background: item.gradient }}>{item.icon}</div>
-                    <div className="co-item-info">
-                      <span className="co-item-name">{item.name}</span>
-                      <span className="co-item-meta">×{item.quantity} · {item.quota}</span>
-                    </div>
+                    <div className="co-item-info"><span className="co-item-name">{item.name}</span><span className="co-item-meta">×{item.quantity} · {item.quota}</span></div>
                     <span className="co-item-price">${(item.price * item.quantity).toFixed(2)}</span>
                   </div>
                 ))}
               </div>
-
-              {/* Payment */}
-              <div className="card">
-                <h3 className="co-heading">支付方式</h3>
-
-                <div className="co-field">
-                  <label className="co-label">银行卡号</label>
-                  <div className="co-input-row">
-                    <input className="co-input" value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} placeholder="0000 0000 0000 0000" />
-                    <CardBrands />
-                  </div>
-                </div>
-
-                <div className="co-row">
-                  <div className="co-field">
-                    <label className="co-label">有效期</label>
-                    <input className="co-input" value={expiry} onChange={(e) => setExpiry(e.target.value)} placeholder="MM/YY" />
-                  </div>
-                  <div className="co-field">
-                    <label className="co-label">安全码</label>
-                    <input className="co-input" value={cvc} onChange={(e) => setCvc(e.target.value)} placeholder="CVC" maxLength={4} />
-                  </div>
-                </div>
-
-                <div className="co-secure">
-                  <Lock size={12} /><span>支付信息已加密传输</span>
-                </div>
-              </div>
             </div>
 
-            {/* ── RIGHT ── */}
             <div className="checkout-right">
               <div className="card co-summary">
                 <h3 className="co-heading">订单摘要</h3>
-                <p className="co-summary-desc">
-                  购买后将立即生成专属 API 密钥，可直接复制使用。所有密钥加密存储，支持随时查看和轮换。
-                </p>
                 <div className="co-summary-rows">
-                  <div className="co-summary-row">
-                    <span>商品小计</span>
-                    <span>${total.toFixed(2)}</span>
-                  </div>
-                  <div className="co-summary-row co-summary-total">
-                    <span>合计</span>
-                    <span>${total.toFixed(2)}</span>
-                  </div>
+                  <div className="co-summary-row"><span>商品小计</span><span>${total.toFixed(2)}</span></div>
+                  <div className="co-summary-row co-summary-total"><span>合计</span><span>${total.toFixed(2)}</span></div>
                 </div>
-                <div className="co-account">
-                  <Shield size={13} />
-                  <span>{user.email}</span>
+
+                <div style={{ marginTop: 16, padding: 14, background: 'var(--color-bg)', borderRadius: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ fontSize: 14, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}><Wallet size={16} /> 账户余额</span>
+                    <button className="btn btn-ghost btn-sm" onClick={() => { setRedeemModal(true); setRedeemMsg(''); setRedeemCode('') }} style={{ color: 'var(--color-primary-light)' }}><Gift size={13} /> 卡密充值</button>
+                  </div>
+                  <span style={{ fontSize: 24, fontWeight: 700, color: (balance || 0) >= total ? '#34d399' : '#f87171' }}>${(balance ?? 0).toFixed(2)}</span>
+                  {insufficient && <p style={{ color: '#f87171', fontSize: 13, marginTop: 8 }}>余额不足，差额 ${(total - (balance || 0)).toFixed(2)}，请充值后支付</p>}
                 </div>
-                <button className="co-pay-btn" onClick={handlePay}>
-                  <CreditCard size={18} /> 确认支付 ${total.toFixed(2)}
+
+                <div className="co-account" style={{ marginTop: 12 }}><Shield size={13} /><span>{user.email}</span></div>
+                <button className="co-pay-btn" onClick={handlePay} disabled={!items.length}>
+                  <Wallet size={18} /> 余额支付 ${total.toFixed(2)}
                 </button>
               </div>
             </div>
@@ -195,45 +153,42 @@ export default function CheckoutPage() {
         )}
 
         {step === 'processing' && (
-          <div className="checkout-processing" ref={processingRef}>
-            <div className="processing-content">
-              <ProcessingAnim />
-              <h2>正在处理支付</h2>
-              <p>正在生成你的专属 API 密钥，请稍候...</p>
-            </div>
-          </div>
+          <div className="checkout-processing" ref={processingRef}><div className="processing-content"><ProcessingAnim /><h2>正在处理支付</h2><p>正在生成你的专属 API 密钥，请稍候...</p></div></div>
         )}
 
         {step === 'done' && (
           <div className="checkout-done" ref={doneRef}>
-            <SuccessAnim />
-            <h1>购买成功</h1>
-            <p>API 密钥已生成，请立即保存</p>
+            <SuccessAnim /><h1>购买成功</h1><p>API 密钥已生成，请立即保存</p>
             <div className="api-keys-list">
               {generatedKeys.map((k) => (
                 <div key={k.id} className="api-key-card card">
-                  <div className="api-key-header">
-                    <span className="api-key-product">{k.productName}</span>
-                    <button className="btn btn-sm btn-ghost" onClick={() => { navigator.clipboard.writeText(k.key); setCopiedKey(k.id); setTimeout(() => setCopiedKey(null), 2000) }}>
-                      {copiedKey === k.id ? <><CheckCircle2 size={13} /> 已复制</> : <><Copy size={13} /> 复制</>}
-                    </button>
+                  <div className="api-key-header"><span className="api-key-product">{k.productName}</span>
+                    <button className="btn btn-sm btn-ghost" onClick={() => { navigator.clipboard.writeText(k.key); setCopiedKey(k.id); setTimeout(() => setCopiedKey(null), 2000) }}>{copiedKey === k.id ? <><CheckCircle2 size={13} /> 已复制</> : <><Copy size={13} /> 复制</>}</button>
                   </div>
                   <code className="api-key-value">{k.key}</code>
                 </div>
               ))}
             </div>
             <div className="checkout-done-actions">
-              <button className="btn btn-outline" onClick={() => {
-                const all = generatedKeys.map((k) => `${k.productName}: ${k.key}`).join('\n')
-                navigator.clipboard.writeText(all); setCopiedKey('all'); setTimeout(() => setCopiedKey(null), 2000)
-              }}>
-                {copiedKey === 'all' ? <><CheckCircle2 size={16} /> 已复制全部</> : <><Copy size={16} /> 一键复制全部</>}
-              </button>
+              <button className="btn btn-outline" onClick={() => { const all = generatedKeys.map((k) => `${k.productName}: ${k.key}`).join('\n'); navigator.clipboard.writeText(all); setCopiedKey('all'); setTimeout(() => setCopiedKey(null), 2000) }}>{copiedKey === 'all' ? <><CheckCircle2 size={16} /> 已复制全部</> : <><Copy size={16} /> 一键复制全部</>}</button>
               <Link to="/dashboard" className="btn btn-primary">查看我的密钥 <ArrowRight size={16} /></Link>
             </div>
           </div>
         )}
       </div>
+
+      {redeemModal && createPortal(
+        <>
+          <div className="admin-modal-backdrop" onClick={() => setRedeemModal(false)} />
+          <div className="admin-modal" style={{ maxWidth: 420 }}>
+            <h2 style={{ margin: '0 0 16px', fontSize: 18 }}>卡密充值</h2>
+            <div className="admin-form-group"><label>输入卡密兑换码</label><input value={redeemCode} onChange={e => setRedeemCode(e.target.value)} placeholder="ABCD-EFGH-IJKL-MNOP" style={{ fontFamily: 'monospace', letterSpacing: 2 }} /></div>
+            {redeemMsg && <p style={{ color: redeemMsg.startsWith('+') ? '#34d399' : '#f87171', fontSize: 14, marginBottom: 12 }}>{redeemMsg}</p>}
+            <div className="admin-btn-row"><button className="btn btn-ghost" onClick={() => setRedeemModal(false)}>取消</button><button className="btn btn-primary" onClick={handleRedeem} disabled={!redeemCode}>兑换</button></div>
+          </div>
+        </>,
+        document.body
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
@@ -9,8 +9,9 @@ import './AuthPage.css'
 export default function RegisterPage() {
   const { register } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(searchParams.get('email') || '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -20,17 +21,15 @@ export default function RegisterPage() {
     gsap.from('.auth-card-wrapper', { y: 50, opacity: 0, duration: 0.8, ease: 'power4.out' })
   }, { scope: ref })
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
     setError('')
     if (password.length < 4) { setError('密码长度至少 4 位'); return }
     setLoading(true)
-    setTimeout(() => {
-      const result = register(name, email, password)
-      setLoading(false)
-      if (result.success) { navigate('/') }
-      else { setError(result.error) }
-    }, 500)
+    const result = await register(name, email, password)
+    setLoading(false)
+    if (result.success) { navigate('/') }
+    else { setError(result.error) }
   }
 
   return (

@@ -22,7 +22,8 @@ router.post('/register', (req, res) => {
 router.post('/login', (req, res) => {
   const { email, password } = req.body
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
-  if (!user || !bcrypt.compareSync(password, user.password)) return res.status(400).json({ error: '邮箱或密码错误' })
+  if (!user) return res.status(404).json({ error: '该邮箱未注册，请先创建账户', code: 'NOT_FOUND' })
+  if (!bcrypt.compareSync(password, user.password)) return res.status(400).json({ error: '密码错误' })
   const token = jwt.sign({ id: user.id, email: user.email, name: user.name, role: user.role }, SECRET, { expiresIn: '7d' })
   res.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role } })
 })

@@ -1,12 +1,14 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useAuth } from '../context/AuthContext'
 import { useOrders } from '../context/OrderContext'
+import { api } from '../api'
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
 import {
   Key, ClipboardList, BarChart3, Copy, ExternalLink,
   Activity, Zap, TrendingUp, Clock, AlertCircle,
-  Eye, EyeOff, CheckCircle2
+  Eye, EyeOff, CheckCircle2, Wallet, Gift, ArrowDown, ArrowUp
 } from 'lucide-react'
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -40,7 +42,28 @@ export default function DashboardPage() {
   const [tab, setTab] = useState('console')
   const [visibleKeys, setVisibleKeys] = useState({})
   const [copied, setCopied] = useState(null)
+  const [balance, setBalance] = useState(null)
+  const [transactions, setTransactions] = useState([])
+  const [redeemModal, setRedeemModal] = useState(false)
+  const [redeemCode, setRedeemCode] = useState('')
+  const [redeemMsg, setRedeemMsg] = useState('')
   const ref = useRef(null)
+
+  useEffect(() => { loadBalance() }, [])
+  async function loadBalance() {
+    try { const d = await api.balance.get(); setBalance(d.balance) } catch {}
+    try { const t = await api.balance.transactions(); setTransactions(t) } catch {}
+  }
+  async function handleRedeem() {
+    try {
+      const d = await api.balance.redeem(redeemCode)
+      setBalance(d.balance); setRedeemCode('')
+      setRedeemMsg(`充值成功！+$${d.amount.toFixed(2)}`)
+      setTimeout(() => setRedeemMsg(''), 3000)
+      setRedeemModal(false)
+      const t = await api.balance.transactions(); setTransactions(t)
+    } catch (e) { setRedeemMsg(e.message) }
+  }
 
   const orders = getUserOrders(user.id)
   const apiKeys = getUserApiKeys(user.id)
@@ -78,6 +101,18 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+          <div className="admin-stat-card" style={{ flex: 1, minWidth: 160 }}>
+            <div className="stat-icon"><Wallet size={22} /></div>
+            <div className="stat-value">${(balance ?? 0).toFixed(2)}</div>
+            <div className="stat-label">账户余额</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <button className="btn btn-primary" onClick={() => { setRedeemModal(true); setRedeemMsg(''); setRedeemCode('') }}><Gift size={16} /> 卡密充值</button>
+          </div>
+          {redeemMsg && <div style={{ display: 'flex', alignItems: 'center', color: redeemMsg.includes('成功') ? '#34d399' : '#f87171', fontSize: 14 }}>{redeemMsg}</div>}
+        </div>
+
         <div className="dashboard-tabs">
           <button className={`dash-tab ${tab === 'console' ? 'active' : ''}`} onClick={() => setTab('console')}>
             <BarChart3 size={16} /> API 控制台
@@ -87,6 +122,9 @@ export default function DashboardPage() {
           </button>
           <button className={`dash-tab ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>
             <ClipboardList size={16} /> 我的订单 ({orders.length})
+          </button>
+          <button className={`dash-tab ${tab === 'tx' ? 'active' : ''}`} onClick={() => setTab('tx')}>
+            <ArrowUp size={16} /> 交易记录
           </button>
         </div>
 
@@ -289,8 +327,44 @@ export default function DashboardPage() {
               )}
             </>
           )}
+
+          {tab === 'tx' && (
+            <div>
+              {transactions.length === 0 ? (
+                <div className="dash-empty"><ClipboardList size={48} strokeWidth={1} className="dash-empty-icon" /><h3>暂无交易记录</h3></div>
+              ) : (
+                <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>时间</th><th>类型</th><th>金额</th><th>余额</th><th>备注</th></tr></thead><tbody>
+                  {transactions.map(tx => (
+                    <tr key={tx.id}>
+                      <td style={{ fontSize: 13 }}>{new Date(tx.created_at * 1000).toLocaleString('zh-CN')}</td>
+                      <td><span className={`badge ${tx.amount > 0 ? 'badge-success' : 'badge-danger'}`}>{tx.type === 'recharge' ? '卡密充值' : tx.type === 'consumption' ? 'API 消费' : tx.type === 'manual' ? '管理员充值' : tx.type}</span></td>
+                      <td style={{ color: tx.amount > 0 ? '#34d399' : '#f87171', fontWeight: 600 }}>{tx.amount > 0 ? '+' : ''}{tx.amount.toFixed(4)}</td>
+                      <td style={{ fontSize: 13 }}>${tx.balance_after.toFixed(2)}</td>
+                      <td style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{tx.reference || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody></table></div>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      {redeemModal && createPortal(
+        <>
+          <div className="admin-modal-backdrop" onClick={() => setRedeemModal(false)} />
+          <div className="admin-modal" style={{ zIndex: 10001 }}>
+            <h2 style={{ margin: '0 0 16px', fontSize: 18 }}>卡密充值</h2>
+            <div className="admin-form-group"><label>输入卡密兑换码</label><input value={redeemCode} onChange={e => setRedeemCode(e.target.value)} placeholder="ABCD-EFGH-IJKL-MNOP" style={{ fontFamily: 'monospace', letterSpacing: 2 }} /></div>
+            {redeemMsg && <p style={{ color: redeemMsg.includes('成功') ? '#34d399' : '#f87171', fontSize: 14, marginBottom: 12 }}>{redeemMsg}</p>}
+            <div className="admin-btn-row">
+              <button className="btn btn-ghost" onClick={() => setRedeemModal(false)}>取消</button>
+              <button className="btn btn-primary" onClick={handleRedeem} disabled={!redeemCode}>兑换</button>
+            </div>
+          </div>
+        </>,
+        document.body
+      )}
     </div>
   )
 }

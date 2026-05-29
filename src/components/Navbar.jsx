@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
-import { Key, ShoppingCart, ChevronDown, LogOut, User, LayoutDashboard, Settings, Menu, X, Sparkles } from 'lucide-react'
+import { Key, ShoppingCart, ChevronDown, LogOut, User, LayoutDashboard, Settings, Menu, X, Sparkles, Wallet } from 'lucide-react'
 import './Navbar.css'
 
 export default function Navbar() {
@@ -82,6 +82,9 @@ export default function Navbar() {
                     <div className="dropdown-divider" />
                     <Link to="/dashboard" className="dropdown-item" onClick={() => setUserMenuOpen(false)}>
                       <LayoutDashboard size={15} /> 我的控制台
+                    </Link>
+                    <Link to="/recharge" className="dropdown-item" onClick={() => setUserMenuOpen(false)}>
+                      <Wallet size={15} /> 充值
                     </Link>
                     {isAdmin && (
                       <Link to="/admin/products" className="dropdown-item" onClick={() => setUserMenuOpen(false)}>

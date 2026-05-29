@@ -10,17 +10,17 @@ router.get('/', (req, res) => {
 })
 
 router.post('/', auth, adminOnly, (req, res) => {
-  const { name, category, provider, description, price, originalPrice, quota, icon, gradient, features } = req.body
+  const { name, category, provider, description, price, originalPrice, quota, icon, gradient, features, billing_mode } = req.body
   if (!name || !price) return res.status(400).json({ error: '名称和价格必填' })
-  const r = db.prepare('INSERT INTO products (name, category, provider, description, price, original_price, quota, icon, gradient, features) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(name, category || '', provider || '', description || '', price, originalPrice || null, quota || '', icon || '📦', gradient || '', JSON.stringify(features || []))
+  const r = db.prepare('INSERT INTO products (name, category, provider, description, price, original_price, quota, icon, gradient, features, billing_mode) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .run(name, category || '', provider || '', description || '', price, originalPrice || null, quota || '', icon || '📦', gradient || '', JSON.stringify(features || []), billing_mode || 'subscription')
   res.json({ id: r.lastInsertRowid })
 })
 
 router.put('/:id', auth, adminOnly, (req, res) => {
-  const { name, category, provider, description, price, originalPrice, quota, icon, gradient, features } = req.body
-  db.prepare('UPDATE products SET name=?, category=?, provider=?, description=?, price=?, original_price=?, quota=?, icon=?, gradient=?, features=? WHERE id=?')
-    .run(name, category, provider, description, price, originalPrice || null, quota, icon, gradient, JSON.stringify(features || []), req.params.id)
+  const { name, category, provider, description, price, originalPrice, quota, icon, gradient, features, billing_mode } = req.body
+  db.prepare('UPDATE products SET name=?, category=?, provider=?, description=?, price=?, original_price=?, quota=?, icon=?, gradient=?, features=?, billing_mode=? WHERE id=?')
+    .run(name, category, provider, description, price, originalPrice || null, quota, icon, gradient, JSON.stringify(features || []), billing_mode || 'subscription', req.params.id)
   res.json({ ok: true })
 })
 

@@ -12,6 +12,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [needRegister, setNeedRegister] = useState(false)
   const [loading, setLoading] = useState(false)
   const ref = useRef(null)
 
@@ -19,22 +20,25 @@ export default function LoginPage() {
     gsap.from('.auth-card-wrapper', { y: 50, opacity: 0, duration: 0.8, ease: 'power4.out' })
   }, { scope: ref })
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    setNeedRegister(false)
     setLoading(true)
-    setTimeout(() => {
-      const result = login(email, password)
-      setLoading(false)
-      if (result.success) {
-        navigate('/')
+    const result = await login(email, password)
+    setLoading(false)
+    if (result.success) {
+      navigate('/')
+    } else {
+      if (result.error === '该邮箱未注册，请先创建账户') {
+        setNeedRegister(true)
       } else {
         setError(result.error)
         gsap.from('.auth-error', { x: -8, duration: 0.12, repeat: 3, ease: 'power2.inOut',
           onComplete() { gsap.set('.auth-error', { x: 0 }) }
         })
       }
-    }, 500)
+    }
   }
 
   return (
@@ -55,6 +59,14 @@ export default function LoginPage() {
           </div>
 
           {error && <div className="auth-error">{error}</div>}
+          {needRegister && (
+            <div className="auth-error" style={{ background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.3)' }}>
+              该邮箱未注册&nbsp;&mdash;&nbsp;
+              <Link to={`/register?email=${encodeURIComponent(email)}`} style={{ color: '#818cf8', fontWeight: 600 }}>
+                立即注册 →
+              </Link>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             <div className="form-group">
@@ -81,10 +93,6 @@ export default function LoginPage() {
           <p className="auth-switch">
             还没有账户？ <Link to="/register">立即注册 →</Link>
           </p>
-
-          <div className="auth-hint">
-            <p>演示：admin@api.com / admin</p>
-          </div>
         </div>
       </div>
     </div>

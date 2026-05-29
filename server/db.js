@@ -53,7 +53,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS api_keys (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
-    order_id INTEGER NOT NULL,
+    order_id INTEGER,
     product_id INTEGER NOT NULL,
     product_name TEXT NOT NULL,
     key TEXT NOT NULL,
@@ -61,6 +61,104 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id),
     FOREIGN KEY (order_id) REFERENCES orders(id)
   );
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER DEFAULT (unixepoch())
+  );
+  CREATE TABLE IF NOT EXISTS channels (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    provider_type TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    api_key TEXT NOT NULL,
+    status TEXT DEFAULT 'active',
+    priority INTEGER DEFAULT 0,
+    config TEXT DEFAULT '{}',
+    created_at INTEGER DEFAULT (unixepoch())
+  );
+  CREATE TABLE IF NOT EXISTS model_routes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id INTEGER NOT NULL,
+    model_name TEXT NOT NULL,
+    weight INTEGER DEFAULT 100,
+    enabled INTEGER DEFAULT 1,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (channel_id) REFERENCES channels(id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS pricing_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model_name TEXT NOT NULL,
+    input_price REAL NOT NULL,
+    output_price REAL NOT NULL,
+    rate_multiplier REAL DEFAULT 1.0,
+    currency TEXT DEFAULT 'USD',
+    updated_at INTEGER DEFAULT (unixepoch())
+  );
+  CREATE TABLE IF NOT EXISTS user_quotas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER UNIQUE NOT NULL,
+    total_requests INTEGER DEFAULT 1000,
+    used_requests INTEGER DEFAULT 0,
+    total_tokens INTEGER DEFAULT 1000000,
+    used_tokens INTEGER DEFAULT 0,
+    reset_period TEXT DEFAULT 'monthly',
+    reset_date TEXT,
+    created_at INTEGER DEFAULT (unixepoch()),
+    updated_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  );
+  CREATE TABLE IF NOT EXISTS card_keys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT UNIQUE NOT NULL,
+    type TEXT NOT NULL,
+    value REAL NOT NULL,
+    status TEXT DEFAULT 'active',
+    batch_id TEXT,
+    created_by INTEGER,
+    used_by INTEGER,
+    used_at INTEGER,
+    expires_at INTEGER,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (created_by) REFERENCES users(id),
+    FOREIGN KEY (used_by) REFERENCES users(id)
+  );
+  CREATE TABLE IF NOT EXISTS call_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    api_key_id INTEGER,
+    model_name TEXT,
+    channel_id INTEGER,
+    request_tokens INTEGER DEFAULT 0,
+    response_tokens INTEGER DEFAULT 0,
+    latency_ms INTEGER DEFAULT 0,
+    status_code INTEGER DEFAULT 200,
+    error_message TEXT,
+    cost REAL DEFAULT 0,
+    ip_address TEXT,
+    user_agent TEXT,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (api_key_id) REFERENCES api_keys(id),
+    FOREIGN KEY (channel_id) REFERENCES channels(id)
+  );
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    max_requests INTEGER NOT NULL,
+    window_seconds INTEGER NOT NULL,
+    action TEXT DEFAULT 'block',
+    enabled INTEGER DEFAULT 1,
+    created_at INTEGER DEFAULT (unixepoch()),
+    updated_at INTEGER DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS idx_call_logs_user_id ON call_logs(user_id);
+  CREATE INDEX IF NOT EXISTS idx_call_logs_created_at ON call_logs(created_at);
+  CREATE INDEX IF NOT EXISTS idx_call_logs_model ON call_logs(model_name);
+  CREATE INDEX IF NOT EXISTS idx_card_keys_code ON card_keys(code);
+  CREATE INDEX IF NOT EXISTS idx_card_keys_batch ON card_keys(batch_id);
+  CREATE INDEX IF NOT EXISTS idx_model_routes_channel ON model_routes(channel_id);
 `)
 
 const count = db.prepare('SELECT COUNT(*) as c FROM products').get()
@@ -86,5 +184,58 @@ if (count.c === 0) {
   const hash = bcrypt.hashSync('admin', 10)
   db.prepare('INSERT OR IGNORE INTO users (email, password, name, role) VALUES (?, ?, ?, ?)').run('admin@api.com', hash, 'Admin', 'admin')
 }
+
+// seed default settings
+const sc = db.prepare('SELECT COUNT(*) as c FROM settings').get()
+if (sc.c === 0) {
+  const insert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)')
+  const tx = db.transaction(() => {
+    insert.run('site_name', 'API Key Store')
+    insert.run('site_description', '开发者 API 密钥商城')
+    insert.run('logo_url', '')
+    insert.run('contact_email', 'admin@api.com')
+    insert.run('maintenance_mode', 'false')
+    insert.run('registration_open', 'true')
+    insert.run('wechat_qr', '')
+    insert.run('alipay_qr', '')
+    insert.run('paypal_qr', '')
+  })
+  tx()
+}
+
+// migrations: add columns if missing
+function safeAddColumn(table, col, def) {
+  try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`) } catch {}
+}
+safeAddColumn('users', 'balance', "REAL DEFAULT 0")
+safeAddColumn('products', 'billing_mode', "TEXT DEFAULT 'subscription'")
+safeAddColumn('api_keys', 'billing_mode', "TEXT DEFAULT 'subscription'")
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS recharge_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    amount REAL NOT NULL,
+    method TEXT NOT NULL,
+    txn_id TEXT,
+    note TEXT,
+    verify_code TEXT,
+    status TEXT DEFAULT 'pending',
+    reviewed_by INTEGER,
+    reviewed_at INTEGER,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  );
+  CREATE TABLE IF NOT EXISTS balance_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    amount REAL NOT NULL,
+    type TEXT NOT NULL,
+    reference TEXT,
+    balance_after REAL NOT NULL,
+    created_at INTEGER DEFAULT (unixepoch()),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  );
+`)
 
 export default db
